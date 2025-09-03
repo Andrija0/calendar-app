@@ -25,7 +25,7 @@ docker compose up -d --build
 
 ## Running the app
 
-Open the app at http://localhost:5173 and click on _Continue with google_
-App is not yet verified by Google so you migh be alerted that the app is unsafe
-Proceed with clicking on _Advanced_ and then Go to _calendar-app (unsafe)_
-Allow the neccesary permissions and use the app normally
+- Open the app at http://localhost:5173 and click on _Continue with google_
+- App is not yet verified by Google so you migh be alerted that the app is unsafe
+- Proceed with clicking on _Advanced_ and then Go to _calendar-app (unsafe)_
+- Allow the neccesary permissions and use the app normally
