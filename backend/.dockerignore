@@ -1,0 +1,8 @@
+node_modules
+npm-debug.log
+Dockerfile
+.git
+.gitignore
+.eslintrc.json
+.prettierrc
+.env

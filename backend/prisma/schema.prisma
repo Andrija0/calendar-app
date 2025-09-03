@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  name          String?
+  googleId      String   @unique
+  accessToken   String
+  refreshToken  String
+  tokenExpiry   DateTime?
+  events        Event[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Event {
+  id            String   @id @default(uuid())
+  googleEventId String?  @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  title         String
+  start         DateTime
+  end           DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("events")
+}
