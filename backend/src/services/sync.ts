@@ -1,5 +1,6 @@
 import prisma from '../utils/prisma.js';
 import { getGoogleCalendar } from './google.js';
+import { config } from '../config/index.js';
 
 export async function syncUserEvents(userId: string, accessToken: string, refreshToken?: string) {
   const calendar = getGoogleCalendar(accessToken, refreshToken);
@@ -11,7 +12,7 @@ export async function syncUserEvents(userId: string, accessToken: string, refres
   end.setMonth(end.getMonth() + 3);
 
   const list = await calendar.events.list({
-    calendarId: process.env.GOOGLE_CALENDAR_PRIMARY_ID || 'primary',
+    calendarId: config.GOOGLE_CALENDAR_PRIMARY_ID,
     timeMin: start.toISOString(),
     timeMax: end.toISOString(),
     singleEvents: true,

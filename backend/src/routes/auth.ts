@@ -4,6 +4,7 @@ import { generateAuthUrl, exchangeCodeForTokens, getOAuthClient } from '../servi
 import axios from 'axios';
 import prisma from '../utils/prisma.js';
 import { syncUserEvents } from '../services/sync.js';
+import { config } from '../config/index.js';
 
 const router = Router();
 
@@ -31,14 +32,14 @@ router.get('/google/callback', async (req: Request, res: Response) => {
 
     if (idToken) {
       const client = getOAuthClient();
-      const audience = process.env.GOOGLE_CLIENT_ID || '';
+      const audience = config.GOOGLE_CLIENT_ID;
       const ticket = await client.verifyIdToken({ idToken, audience });
       const payload = ticket.getPayload();
       email = payload?.email || '';
       name = payload?.name || '';
       googleId = payload?.sub || '';
     } else {
-      const userInfo = await axios.get('https://www.googleapis.com/oauth2/v2/userinfo', {
+      const userInfo = await axios.get(config.GOOGLE_CLIENT_INFO_ENDPOINT, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       email = userInfo.data.email;
@@ -78,7 +79,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
     } catch (e) {
       console.warn('Initial sync failed:', e);
     }
-    const redirect = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const redirect = config.FRONTEND_URL;
 
     res.redirect(redirect);
   } catch (err) {

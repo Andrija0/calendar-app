@@ -1,10 +1,11 @@
 import { OAuth2Client } from 'google-auth-library';
 import { google } from 'googleapis';
+import { config } from '../config/index.js';
 
 export function getOAuthClient(): OAuth2Client {
-  const clientId = process.env.GOOGLE_CLIENT_ID || '';
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET || '';
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || '';
+  const clientId = config.GOOGLE_CLIENT_ID;
+  const clientSecret = config.GOOGLE_CLIENT_SECRET;
+  const redirectUri = config.GOOGLE_REDIRECT_URI;
 
   return new OAuth2Client(clientId, clientSecret, redirectUri);
 }

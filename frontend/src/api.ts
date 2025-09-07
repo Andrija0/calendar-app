@@ -32,7 +32,12 @@ export async function createEvent(data: {
   endTime: string;
 }) {
   try {
-    const res = await axios.post(`${API_URL}/api/events`, data, {
+    const dataWithTimezone = {
+      ...data,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+
+    const res = await axios.post(`${API_URL}/api/events`, dataWithTimezone, {
       withCredentials: true,
     });
 

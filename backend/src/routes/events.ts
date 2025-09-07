@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import prisma from '../utils/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getGoogleCalendar } from '../services/google.js';
+import { config } from '../config/index.js';
 
 const router = Router();
 
@@ -34,28 +35,45 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
 
 router.post('/', requireAuth, async (req: Request, res: Response) => {
   try {
-    const { title, date, startTime, endTime } = req.body as {
+    const { title, date, startTime, endTime, timezone } = req.body as {
       title: string;
       date: string;
       startTime: string;
       endTime: string;
+      timezone?: string;
     };
 
     const userId = req.session?.userId as string;
     const { accessToken, refreshToken } = req.session!;
 
-    const start = new Date(`${date}T${startTime}:00`);
-    const end = new Date(`${date}T${endTime}:00`);
+    // Use client timezone or fall back to server timezone
+    const userTimezone = timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    const startDateTime = `${date}T${startTime}:00`;
+    const endDateTime = `${date}T${endTime}:00`;
 
     const calendar = getGoogleCalendar(accessToken, refreshToken);
+
     const created = await calendar.events.insert({
-      calendarId: process.env.GOOGLE_CALENDAR_PRIMARY_ID || 'primary',
+      calendarId: config.GOOGLE_CALENDAR_PRIMARY_ID,
       requestBody: {
         summary: title,
-        start: { dateTime: start.toISOString() },
-        end: { dateTime: end.toISOString() },
+        start: {
+          dateTime: startDateTime,
+          timeZone: userTimezone,
+        },
+        end: {
+          dateTime: endDateTime,
+          timeZone: userTimezone,
+        },
       },
     });
+
+    const googleStart = created.data.start?.dateTime;
+    const googleEnd = created.data.end?.dateTime;
+
+    const start = googleStart ? new Date(googleStart) : new Date(`${startDateTime}Z`);
+    const end = googleEnd ? new Date(googleEnd) : new Date(`${endDateTime}Z`);
 
     const googleEventId = created.data.id || undefined;
 
@@ -84,7 +102,7 @@ router.post('/refresh', requireAuth, async (_req: Request, res: Response) => {
     end.setMonth(end.getMonth() + 3);
 
     const list = await calendar.events.list({
-      calendarId: process.env.GOOGLE_CALENDAR_PRIMARY_ID || 'primary',
+      calendarId: config.GOOGLE_CALENDAR_PRIMARY_ID,
       timeMin: start.toISOString(),
       timeMax: end.toISOString(),
       singleEvents: true,
@@ -157,7 +175,7 @@ router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
       try {
         const calendar = getGoogleCalendar(accessToken, refreshToken);
         await calendar.events.delete({
-          calendarId: process.env.GOOGLE_CALENDAR_PRIMARY_ID || 'primary',
+          calendarId: config.GOOGLE_CALENDAR_PRIMARY_ID,
           eventId: event.googleEventId,
         });
       } catch (e) {

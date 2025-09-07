@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { config } from '../config/index.js';
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -8,7 +9,7 @@ export const prisma =
     log: ['warn', 'error'],
   });
 
-if (process.env.NODE_ENV !== 'production') {
+if (config.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }
 
