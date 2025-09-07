@@ -1,96 +1,70 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { generateAuthUrl, exchangeCodeForTokens, getOAuthClient } from '../services/google.js';
-import axios from 'axios';
-import prisma from '../utils/prisma.js';
-import { syncUserEvents } from '../services/sync.js';
+import { generateAuthUrl } from '../services/google.js';
+import { AuthService } from '../services/auth.js';
 import { config } from '../config/index.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { validateRequest } from '../middleware/validation.js';
+import { authCallbackSchema } from '../validation/schemas.js';
+import { ValidationError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
 
 const router = Router();
 
+/**
+ * Redirect to Google OAuth
+ */
 router.get('/google', (req: Request, res: Response) => {
   const state = (req.query.state as string) || undefined;
   const url = generateAuthUrl(state);
 
+  logger.info('Redirecting to Google OAuth', { state });
   res.redirect(url);
 });
 
-router.get('/google/callback', async (req: Request, res: Response) => {
-  try {
+/**
+ * Handle Google OAuth callback
+ */
+router.get(
+  '/google/callback',
+  validateRequest({
+    query: authCallbackSchema.partial(), // Make all fields optional for query params
+  }),
+  asyncHandler(async (req: Request, res: Response) => {
     const code = req.query.code as string;
+
     if (!code) {
-      return res.status(400).send('Missing code');
-    }
-    const tokens = await exchangeCodeForTokens(code);
-    const accessToken = tokens.access_token as string;
-    const refreshToken = tokens.refresh_token as string | undefined;
-    const idToken = tokens.id_token as string | undefined;
-
-    let email = '';
-    let name = '';
-    let googleId = '';
-
-    if (idToken) {
-      const client = getOAuthClient();
-      const audience = config.GOOGLE_CLIENT_ID;
-      const ticket = await client.verifyIdToken({ idToken, audience });
-      const payload = ticket.getPayload();
-      email = payload?.email || '';
-      name = payload?.name || '';
-      googleId = payload?.sub || '';
-    } else {
-      const userInfo = await axios.get(config.GOOGLE_CLIENT_INFO_ENDPOINT, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      email = userInfo.data.email;
-      name = userInfo.data.name;
-      googleId = userInfo.data.id;
+      throw new ValidationError('Missing authorization code');
     }
 
-    const user = await prisma.user.upsert({
-      where: { googleId },
-      update: {
-        email,
-        name,
-        accessToken,
-        refreshToken: refreshToken || '',
-        tokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
-      },
-      create: {
-        email,
-        name,
-        googleId,
-        accessToken,
-        refreshToken: refreshToken || '',
-        tokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
-      },
-    });
-    const cookiePayload = { email, name, accessToken, refreshToken, userId: user.id };
+    logger.info('Processing OAuth callback', { hasCode: !!code });
 
-    res.cookie('session', JSON.stringify(cookiePayload), {
+    const { user, sessionCookie } = await AuthService.handleOAuthCallback(code);
+
+    // Set session cookie
+    res.cookie('session', JSON.stringify(sessionCookie), {
       httpOnly: true,
-      secure: false,
+      secure: config.NODE_ENV === 'production',
       sameSite: 'lax',
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours
     });
 
-    // Initial sync of 3 months
-    try {
-      await syncUserEvents(user.id, accessToken, refreshToken);
-    } catch (e) {
-      console.warn('Initial sync failed:', e);
-    }
-    const redirect = config.FRONTEND_URL;
+    logger.info('OAuth callback completed successfully', {
+      userId: user.id,
+      email: user.email,
+    });
 
-    res.redirect(redirect);
-  } catch (err) {
-    console.error(err);
-    res.status(500).send('OAuth failed');
-  }
-});
+    res.redirect(config.FRONTEND_URL);
+  }),
+);
 
-router.post('/logout', (_req: Request, res: Response) => {
+/**
+ * Logout user
+ */
+router.post('/logout', (req: Request, res: Response) => {
   res.clearCookie('session');
-  res.json({ ok: true });
+  logger.info('User logged out');
+  res.json({ success: true });
 });
 
 export default router;

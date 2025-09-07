@@ -1,22 +1,25 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { SessionCookie } from '../types/session.js';
+import { AuthenticationError } from '../utils/errors.js';
+import { AuthService } from '../services/auth.js';
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
     const cookie = req.cookies?.session as string | undefined;
 
     if (!cookie) {
-      return res.status(401).json({ error: 'Unauthenticated' });
+      throw new AuthenticationError('No session cookie provided');
     }
 
-    const session = JSON.parse(cookie) as SessionCookie;
-    if (!session?.accessToken || !session?.userId)
-      return res.status(401).json({ error: 'Invalid session' });
+    const session = AuthService.parseSessionCookie(cookie);
 
     req.session = session;
 
     next();
-  } catch (err) {
-    return res.status(401).json({ error: 'Invalid session' });
+  } catch (error) {
+    if (error instanceof AuthenticationError) {
+      next(error);
+    } else {
+      next(new AuthenticationError('Invalid session'));
+    }
   }
 }
